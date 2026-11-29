@@ -182,6 +182,7 @@ func testHeadlessService() {
 							discovery.LabelServiceName: service1,
 						},
 					},
+					AddressType: discovery.AddressTypeIPv4,
 					Ports: []discovery.EndpointPort{{
 						Name:        &port1.Name,
 						Protocol:    &port1.Protocol,
@@ -204,10 +205,29 @@ func testHeadlessService() {
 						Namespace: eps1.Namespace,
 						Labels:    eps1.Labels,
 					},
-					Ports: eps1.Ports,
+					AddressType: discovery.AddressTypeIPv4,
+					Ports:       eps1.Ports,
 					Endpoints: []discovery.Endpoint{
 						{
 							Addresses:  []string{endpointIP3},
+							NodeName:   &nodeName1,
+							Conditions: discovery.EndpointConditions{Ready: &ready},
+						},
+					},
+				})
+
+				// In a dual-stack cluster the service also has an IPv6 EndpointSlice, which must be ignored.
+				t.createEndpointSlice(ctx, &discovery.EndpointSlice{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      service1 + "local-ipv6",
+						Namespace: eps1.Namespace,
+						Labels:    eps1.Labels,
+					},
+					AddressType: discovery.AddressTypeIPv6,
+					Ports:       eps1.Ports,
+					Endpoints: []discovery.Endpoint{
+						{
+							Addresses:  []string{"fc00:2001::6758"},
 							NodeName:   &nodeName1,
 							Conditions: discovery.EndpointConditions{Ready: &ready},
 						},
