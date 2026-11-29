@@ -71,6 +71,19 @@ var _ = Describe("Globalnet enabled", func() {
 				It("should export the service with the global IP", func(ctx context.Context) {
 					t.awaitNonHeadlessServiceExported(ctx, &t.cluster1)
 				})
+
+				Context("and the allocated IP later changes", func() {
+					It("should update the exported service with the new global IP", func(ctx context.Context) {
+						t.awaitNonHeadlessServiceExported(ctx, &t.cluster1)
+
+						By("Updating the GlobalIngressIP's allocated IP")
+						setIngressAllocatedIP(ingressIP, globalIP2)
+						test.UpdateResource(ctx, t.cluster1.localIngressIPClient, ingressIP)
+
+						t.cluster1.expectedClusterIPEndpoints[0].Addresses[0] = globalIP2
+						t.awaitNonHeadlessServiceExported(ctx, &t.cluster1)
+					})
+				})
 			})
 		})
 
@@ -145,6 +158,19 @@ var _ = Describe("Globalnet enabled", func() {
 
 			It("should export the service with the global IPs", func(ctx context.Context) {
 				t.awaitHeadlessServiceExported(ctx, &t.cluster1)
+			})
+
+			Context("and an allocated IP later changes", func() {
+				It("should update the EndpointSlice with the new global IP", func(ctx context.Context) {
+					t.awaitHeadlessServiceExported(ctx, &t.cluster1)
+
+					By("Updating a GlobalIngressIP's allocated IP")
+					test.UpdateResource(ctx, t.cluster1.localIngressIPClient,
+						t.cluster1.newHeadlessGlobalIngressIPForPod("one", globalIP4))
+
+					t.cluster1.headlessEndpointAddresses[0][0].Addresses = []string{globalIP4}
+					t.awaitEndpointSlice(ctx, &t.cluster1)
+				})
 			})
 		})
 
