@@ -157,14 +157,10 @@ func (c *globalIngressIPCache) get(from *globalIngressIPMap, namespace, name str
 		return nil, false
 	}
 
-	r, ok := transform(e.obj)
-	if !ok {
-		e.onAddOrUpdate = onAddOrUpdate
-	} else {
-		e.onAddOrUpdate = nil
-	}
+	// Keep the callback registered even once the IP is allocated so we're notified if it changes later.
+	e.onAddOrUpdate = onAddOrUpdate
 
-	return r, ok
+	return transform(e.obj)
 }
 
 func (c *globalIngressIPCache) key(ns, n string) string {
