@@ -22,6 +22,7 @@ import (
 	"context"
 
 	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 	"github.com/submariner-io/admiral/pkg/syncer/test"
 	"github.com/submariner-io/lighthouse/pkg/agent/controller"
 	corev1 "k8s.io/api/core/v1"
@@ -79,6 +80,21 @@ var _ = Describe("Globalnet enabled", func() {
 						By("Updating the GlobalIngressIP's allocated IP")
 						setIngressAllocatedIP(ingressIP, globalIP2)
 						test.UpdateResource(ctx, t.cluster1.localIngressIPClient, ingressIP)
+
+						t.cluster1.expectedClusterIPEndpoints[0].Addresses[0] = globalIP2
+						t.awaitNonHeadlessServiceExported(ctx, &t.cluster1)
+					})
+				})
+
+				Context("and the GlobalIngressIP is deleted and recreated with a different IP", func() {
+					It("should update the exported service with the new global IP", func(ctx context.Context) {
+						t.awaitNonHeadlessServiceExported(ctx, &t.cluster1)
+
+						By("Deleting the GlobalIngressIP")
+						Expect(t.cluster1.localIngressIPClient.Delete(ctx, ingressIP.GetName(), metav1.DeleteOptions{})).To(Succeed())
+
+						By("Recreating the GlobalIngressIP with a different IP")
+						t.cluster1.createGlobalIngressIP(ctx, t.cluster1.newGlobalIngressIP(t.cluster1.service.Name, globalIP2))
 
 						t.cluster1.expectedClusterIPEndpoints[0].Addresses[0] = globalIP2
 						t.awaitNonHeadlessServiceExported(ctx, &t.cluster1)
