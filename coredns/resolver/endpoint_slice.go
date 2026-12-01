@@ -236,21 +236,27 @@ func (i *Interface) getLocalEndpointSlices(ctx context.Context, forEPS *discover
 		return nil, errors.Wrapf(err, "error retrieving the endpointslices in namespace %s", forEPS.Labels[constants.LabelSourceNamespace])
 	}
 
-	if len(list.Items) == 0 {
-		return nil, fmt.Errorf("local EndpointSlice not found for %s/%s", forEPS.Labels[constants.LabelSourceNamespace],
-			forEPS.Labels[mcsv1b1.LabelServiceName])
-	}
-
-	epSlices := make([]*discovery.EndpointSlice, len(list.Items))
+	epSlices := make([]*discovery.EndpointSlice, 0, len(list.Items))
 
 	for i := range list.Items {
 		epSlice := &discovery.EndpointSlice{}
 		err := runtime.DefaultUnstructuredConverter.FromUnstructured(list.Items[i].Object, epSlice)
 		utilruntime.Must(err)
 
+		// In a dual-stack cluster the service also has EndpointSlices for the other address type, which
+		// mustn't end up in this address type's records.
+		if epSlice.AddressType != forEPS.AddressType {
+			continue
+		}
+
 		epSlice.Labels = forEPS.Labels
 		epSlice.Annotations = forEPS.Annotations
-		epSlices[i] = epSlice
+		epSlices = append(epSlices, epSlice)
+	}
+
+	if len(epSlices) == 0 {
+		return nil, fmt.Errorf("local %s EndpointSlice not found for %s/%s", forEPS.AddressType,
+			forEPS.Labels[constants.LabelSourceNamespace], forEPS.Labels[mcsv1b1.LabelServiceName])
 	}
 
 	return epSlices, nil
