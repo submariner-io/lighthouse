@@ -83,14 +83,21 @@ func (i *Interface) getClusterIPRecord(serviceInfo *serviceInfo, addrType discov
 	}
 
 	if serviceInfo.isClusterset {
-		if len(serviceInfo.spec.IPs) > 0 {
-			return &DNSRecord{
-				IP:    serviceInfo.spec.IPs[0],
-				Ports: serviceInfo.spec.Ports,
-			}, true
+		if len(serviceInfo.spec.IPs) == 0 {
+			return nil, false
 		}
 
-		return nil, false
+		for _, ip := range serviceInfo.spec.IPs {
+			if ipMatchesAddressType(ip, addrType) {
+				return &DNSRecord{
+					IP:    ip,
+					Ports: serviceInfo.spec.Ports,
+				}, true
+			}
+		}
+
+		// The service has a clusterset IP but not of the requested family.
+		return nil, true
 	}
 
 	// If we are aware of the local cluster and we found some accessible IP, we shall return it.
@@ -165,4 +172,12 @@ func (i *Interface) getHeadlessRecordsForIPFamily(ipFamilyInfo *IPFamilyInfo, cl
 
 func keyFunc(namespace, name string) string {
 	return namespace + "/" + name
+}
+
+func ipMatchesAddressType(ip string, addrType discovery.AddressType) bool {
+	if addrType == discovery.AddressTypeIPv6 {
+		return k8snet.IsIPv6String(ip)
+	}
+
+	return k8snet.IsIPv4String(ip)
 }

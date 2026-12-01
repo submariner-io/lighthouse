@@ -489,6 +489,36 @@ func testClusterSetIP() {
 		})
 	})
 
+	Context("and IPv6 records are requested", func() {
+		It("should return no DNS records", func() {
+			t.assertDNSRecordsFound(namespace1, service1, "", "", k8snet.IPv6, false)
+		})
+	})
+
+	Context("and no IP family is specified", func() {
+		It("should return the clusterset IP DNS record", func() {
+			t.assertDNSRecordsFound(namespace1, service1, "", "", k8snet.IPFamilyUnknown, false, resolver.DNSRecord{
+				IP:    clusterSetIP,
+				Ports: []mcsv1b1.ServicePort{port1, port2},
+			})
+		})
+	})
+
+	Context("that is IPv6", func() {
+		BeforeEach(func(ctx context.Context) {
+			clusterSetIP = "fc00:2001::1"
+		})
+
+		It("should return it only for IPv6 records", func() {
+			t.assertDNSRecordsFound(namespace1, service1, "", "", k8snet.IPv6, false, resolver.DNSRecord{
+				IP:    clusterSetIP,
+				Ports: []mcsv1b1.ServicePort{port1, port2},
+			})
+
+			t.assertDNSRecordsFound(namespace1, service1, "", "", k8snet.IPv4, false)
+		})
+	})
+
 	Context("that is invalid", func() {
 		BeforeEach(func(ctx context.Context) {
 			clusterSetIP = "127.0.0.0"
