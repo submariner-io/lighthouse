@@ -101,6 +101,17 @@ func (c *globalIngressIPCache) onDelete(obj *unstructured.Unstructured) {
 		to.Lock()
 		defer to.Unlock()
 
+		e := to.entries[key]
+		if e == nil {
+			return
+		}
+
+		// Keep a registered callback so we're notified if the GlobalIngressIP is recreated, possibly with a different IP.
+		if e.onAddOrUpdate != nil {
+			e.obj = nil
+			return
+		}
+
 		delete(to.entries, key)
 	})
 }
