@@ -167,4 +167,35 @@ func testIPFamilies() {
 
 	testDualStack(mcsv1b1.ClusterSetIP)
 	testDualStack(mcsv1b1.Headless)
+
+	When("a dual-stack headless pod has a hostname", func() {
+		BeforeEach(func() {
+			serviceImportType = mcsv1b1.Headless
+		})
+
+		JustBeforeEach(func(ctx context.Context) {
+			t.lh.SupportedIPFamilies = []k8snet.IPFamily{k8snet.IPv6, k8snet.IPv4}
+			t.mockCs.ConnectClusterID(clusterID, k8snet.IPv6)
+			t.mockCs.ConnectClusterID(clusterID, k8snet.IPv4)
+
+			ipv6Slice := newEndpointSlice(namespace1, service1, clusterID, []mcsv1b1.ServicePort{port1},
+				newEndpoint(ipv6ServiceIP, hostName1, true))
+			ipv6Slice.AddressType = discovery.AddressTypeIPv6
+
+			t.lh.Resolver.PutEndpointSlices(ctx, ipv6Slice)
+			t.lh.Resolver.PutEndpointSlices(ctx, newEndpointSlice(namespace1, service1, clusterID, []mcsv1b1.ServicePort{port1},
+				newEndpoint(serviceIP, hostName1, true)))
+		})
+
+		Specify("a Type SRV query should return one record for the pod's hostname", func(ctx context.Context) {
+			t.executeTestCase(ctx, test.Case{
+				Qname: qname,
+				Qtype: dns.TypeSRV,
+				Rcode: dns.RcodeSuccess,
+				Answer: []dns.RR{
+					test.SRV(fmt.Sprintf("%s    5    IN    SRV 0 50 %d %s.%s.%s", qname, port1.Port, hostName1, clusterID, qname)),
+				},
+			})
+		})
+	})
 }
