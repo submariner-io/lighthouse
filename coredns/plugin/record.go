@@ -26,7 +26,6 @@ import (
 	"github.com/miekg/dns"
 	"github.com/submariner-io/admiral/pkg/log"
 	"github.com/submariner-io/lighthouse/coredns/resolver"
-	"k8s.io/utils/set"
 	mcsv1b1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 )
 
@@ -62,6 +61,15 @@ func (lh *Lighthouse) createSRVRecords(dnsrecords []resolver.DNSRecord, state *r
 	isHeadless bool,
 ) []dns.RR {
 	var records []dns.RR
+
+	// A dual-stack headless pod with a hostname has one record per IP family, and both map to the same
+	// target, so track target and port across all records rather than per record.
+	type srvKey struct {
+		target string
+		port   int32
+	}
+
+	seen := map[srvKey]bool{}
 
 	for _, dnsRecord := range dnsrecords {
 		var reqPorts []mcsv1b1.ServicePort
@@ -107,14 +115,13 @@ func (lh *Lighthouse) createSRVRecords(dnsrecords []resolver.DNSRecord, state *r
 
 		targetStr := target.String()
 
-		portsSeen := set.New[int32]()
-
 		for _, port := range reqPorts {
-			if portsSeen.Has(port.Port) {
+			key := srvKey{target: targetStr, port: port.Port}
+			if seen[key] {
 				continue
 			}
 
-			portsSeen.Insert(port.Port)
+			seen[key] = true
 
 			record := &dns.SRV{
 				Hdr:      dns.RR_Header{Name: state.QName(), Rrtype: dns.TypeSRV, Class: state.QClass(), Ttl: lh.TTL},
