@@ -20,6 +20,7 @@ package controller_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -433,6 +434,7 @@ func testClusterIPServiceInOneCluster() {
 						brokerFake.PrependReactor("update", mcsv1b1.ServiceImportPluralName,
 							func(action k8stesting.Action) (bool, runtime.Object, error) {
 								update := action.(k8stesting.UpdateAction)
+
 								obj := update.GetObject().(*unstructured.Unstructured)
 								if raced.Load() || update.GetSubresource() != "status" || obj.GetName() != aggregateName {
 									return false, nil, nil
@@ -450,7 +452,7 @@ func testClusterIPServiceInOneCluster() {
 								Expect(brokerFake.Tracker().Update(action.GetResource(), withoutStatus, action.GetNamespace())).To(Succeed())
 
 								return true, nil, apierrors.NewConflict(action.GetResource().GroupResource(), aggregateName,
-									fmt.Errorf("simulated concurrent update"))
+									errors.New("simulated concurrent update"))
 							})
 					})
 
