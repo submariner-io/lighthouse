@@ -141,6 +141,10 @@ func (c *ServiceImportController) createOrUpdateAggregate(ctx context.Context, o
 		if clusterSetIP != "" {
 			_ = c.clustersetIPPool.Release(clusterSetIP)
 		}
+	} else if clusterSetIP != "" && result != util.OperationResultCreated {
+		// The IP was allocated for a create that lost a race with another cluster, and the retry updated the
+		// existing aggregate instead, which keeps its own IP.
+		_ = c.clustersetIPPool.Release(clusterSetIP)
 	}
 
 	if result == util.OperationResultCreated {
