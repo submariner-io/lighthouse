@@ -36,8 +36,13 @@ import (
 	"github.com/submariner-io/lighthouse/pkg/constants"
 	corev1 "k8s.io/api/core/v1"
 	discovery "k8s.io/api/discovery/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic"
+	dynamicfake "k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 	mcsv1b1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 )
 
@@ -338,6 +343,62 @@ func testClusterIPServiceInOneCluster() {
 
 				It("should not set the IP on the aggregated ServiceImport", func(ctx context.Context) {
 					t.awaitNonHeadlessServiceExported(ctx, &t.cluster1)
+				})
+			})
+
+			Context("and another cluster creates the aggregated ServiceImport first", func() {
+				const otherClusterIP = "243.10.2.1"
+
+				var freeIPs int
+
+				BeforeEach(func() {
+					freeIPs = t.ipPool.Size()
+
+					brokerFake := t.syncerConfig.BrokerClient.(*dynamicfake.FakeDynamicClient)
+					aggregateName := fmt.Sprintf("%s-%s", serviceName, serviceNamespace)
+					raced := false
+
+					brokerFake.PrependReactor("create", mcsv1b1.ServiceImportPluralName,
+						func(action k8stesting.Action) (bool, runtime.Object, error) {
+							obj := action.(k8stesting.CreateAction).GetObject().(*unstructured.Unstructured)
+							if raced || obj.GetName() != aggregateName {
+								return false, nil, nil
+							}
+
+							raced = true
+
+							// Simulate the other cluster's create landing between our Get and Create: the same aggregate,
+							// allocated by and listing only cluster2.
+							existing := obj.DeepCopy()
+							existing.SetNamespace(action.GetNamespace())
+							existing.SetResourceVersion("1")
+							annotations := existing.GetAnnotations()
+							annotations[constants.UseClustersetIP] = strconv.FormatBool(true)
+							annotations[constants.ClustersetIPAllocatedBy] = t.cluster2.clusterID
+							existing.SetAnnotations(annotations)
+
+							Expect(unstructured.SetNestedStringSlice(existing.Object, []string{otherClusterIP}, "spec", "ips")).To(Succeed())
+							Expect(unstructured.SetNestedSlice(existing.Object, []any{
+								map[string]any{"cluster": t.cluster2.clusterID},
+							}, "status", "clusters")).To(Succeed())
+
+							Expect(brokerFake.Tracker().Create(action.GetResource(), existing, action.GetNamespace())).To(Succeed())
+
+							return true, nil, apierrors.NewAlreadyExists(action.GetResource().GroupResource(), aggregateName)
+						})
+				})
+
+				It("should release the IP it allocated", func(ctx context.Context) {
+					Eventually(func(g Gomega) {
+						obj, err := t.brokerServiceImportClient.Namespace(test.RemoteNamespace).Get(ctx,
+							fmt.Sprintf("%s-%s", serviceName, serviceNamespace), metav1.GetOptions{})
+						g.Expect(err).To(Succeed())
+						g.Expect(toServiceImport(obj).Status.Clusters).To(ContainElement(mcsv1b1.ClusterStatus{Cluster: t.cluster1.clusterID}))
+					}).Within(5 * time.Second).Should(Succeed())
+
+					// The aggregate keeps the other cluster's IP, so none of ours should stay allocated.
+					Eventually(t.ipPool.Size).Within(5*time.Second).Should(Equal(freeIPs),
+						"the allocated clusterset IP was not released")
 				})
 			})
 
