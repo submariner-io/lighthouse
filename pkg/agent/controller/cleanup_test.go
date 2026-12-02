@@ -25,7 +25,9 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/submariner-io/admiral/pkg/syncer/test"
+	"github.com/submariner-io/lighthouse/pkg/agent/controller"
 	"github.com/submariner-io/lighthouse/pkg/constants"
+	corev1 "k8s.io/api/core/v1"
 	discovery "k8s.io/api/discovery/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -51,6 +53,10 @@ var _ = Describe("Cleanup", func() {
 		remoteEndpointSliceOnLocalBroker           *discovery.EndpointSlice
 		remoteEndpointSliceInLocalNS               *discovery.EndpointSlice
 		nonLHEndpointSlice                         *discovery.EndpointSlice
+		reflectedService                           *corev1.Service
+		reflectedEndpointSlice                     *discovery.EndpointSlice
+		nonReflectedService                        *corev1.Service
+		localServiceClient                         dynamic.ResourceInterface
 		localBrokerServiceImportClient             dynamic.ResourceInterface
 		localBrokerEndpointSliceClient             dynamic.ResourceInterface
 	)
@@ -232,6 +238,36 @@ var _ = Describe("Cleanup", func() {
 		}
 
 		test.CreateResource(ctx, t.cluster1.localEndpointSliceClient, nonLHEndpointSlice)
+
+		// cluster.local Service and EndpointSlice created by the reflector
+
+		localServiceClient = t.cluster1.localDynClient.Resource(controller.ServiceGVR).Namespace(serviceNamespace)
+
+		reflectedService = &corev1.Service{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:   serviceName + "-" + clusterID2,
+				Labels: map[string]string{controller.ReflectorManagedByLabel: controller.ReflectorManagedByValue},
+			},
+		}
+
+		test.CreateResource(ctx, localServiceClient, reflectedService)
+
+		reflectedEndpointSlice = &discovery.EndpointSlice{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:   serviceName + "-" + clusterID2 + "-reflected",
+				Labels: map[string]string{controller.ReflectorManagedByLabel: controller.ReflectorManagedByValue},
+			},
+		}
+
+		test.CreateResource(ctx, t.cluster1.localEndpointSliceClient, reflectedEndpointSlice)
+
+		nonReflectedService = &corev1.Service{
+			ObjectMeta: metav1.ObjectMeta{
+				Name: "other",
+			},
+		}
+
+		test.CreateResource(ctx, localServiceClient, nonReflectedService)
 	})
 
 	AfterEach(func() {
@@ -261,6 +297,10 @@ var _ = Describe("Cleanup", func() {
 
 		ensureResource(ctx, localBrokerEndpointSliceClient, remoteEndpointSliceOnLocalBroker.Name, &discovery.EndpointSlice{})
 		ensureResource(ctx, t.cluster1.localEndpointSliceClient, nonLHEndpointSlice.Name, &discovery.EndpointSlice{})
+
+		test.AwaitNoResource(ctx, localServiceClient, reflectedService.Name)
+		test.AwaitNoResource(ctx, t.cluster1.localEndpointSliceClient, reflectedEndpointSlice.Name)
+		ensureResource(ctx, localServiceClient, nonReflectedService.Name, &corev1.Service{})
 	})
 })
 
