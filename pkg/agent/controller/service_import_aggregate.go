@@ -21,6 +21,7 @@ package controller
 import (
 	"context"
 	"fmt"
+	goslices "slices"
 	"strconv"
 
 	"github.com/pkg/errors"
@@ -71,6 +72,10 @@ func (c *ServiceImportController) createOrUpdateAggregate(ctx context.Context, o
 	typeConflict := false
 	clusterSetIP := ""
 
+	// Whether the aggregate on the broker ends up holding clusterSetIP. Retries can run MutateOnCreate and
+	// MutateOnUpdate in any order, so each one records what the aggregate it built uses.
+	keepClusterSetIP := false
+
 	useClusterSetIP := c.determineUseClusterSetIP(localServiceImport)
 
 	// Create the aggregated ServiceImport on the broker or update the existing instance with our local service info.
@@ -79,6 +84,8 @@ func (c *ServiceImportController) createOrUpdateAggregate(ctx context.Context, o
 		Obj:    c.converter.toUnstructured(aggregate),
 		MutateOnUpdate: func(obj *unstructured.Unstructured) (*unstructured.Unstructured, error) {
 			existing := c.converter.toServiceImport(obj)
+
+			keepClusterSetIP = clusterSetIP != "" && goslices.Contains(existing.Spec.IPs, clusterSetIP)
 
 			if localServiceImport.Spec.Type != existing.Spec.Type {
 				typeConflict = true
@@ -119,6 +126,7 @@ func (c *ServiceImportController) createOrUpdateAggregate(ctx context.Context, o
 
 			if useClusterSetIP {
 				clusterSetIP, err = c.allocateClusterSetIPIfNeeded(clusterSetIP)
+				keepClusterSetIP = err == nil
 
 				si.Spec.IPs = []string{clusterSetIP}
 				si.Annotations[constants.ClustersetIPAllocatedBy] = c.clusterID
@@ -141,6 +149,10 @@ func (c *ServiceImportController) createOrUpdateAggregate(ctx context.Context, o
 		if clusterSetIP != "" {
 			_ = c.clustersetIPPool.Release(clusterSetIP)
 		}
+	} else if clusterSetIP != "" && !keepClusterSetIP {
+		// The IP was allocated for a create that lost a race with another cluster, and the aggregate that won
+		// keeps its own IP.
+		_ = c.clustersetIPPool.Release(clusterSetIP)
 	}
 
 	if result == util.OperationResultCreated {
