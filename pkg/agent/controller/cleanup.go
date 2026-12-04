@@ -91,6 +91,23 @@ func (a *Controller) Cleanup(ctx context.Context) error {
 		return errors.Wrap(err, "error deleting local EndpointSlices")
 	}
 
+	// Delete the cluster.local Services and EndpointSlices created by the reflector. They carry their own managed-by
+	// label, so this only matches objects the reflector owns and is a no-op when reflection was never enabled.
+	reflectorSelector := &metav1.ListOptions{
+		LabelSelector: labels.Set(map[string]string{ReflectorManagedByLabel: ReflectorManagedByValue}).String(),
+	}
+
+	err = deleteResources(ctx, a.serviceImportController.localClient.Resource(endpointSliceGVR), metav1.NamespaceAll,
+		reflectorSelector)
+	if err != nil {
+		return errors.Wrap(err, "error deleting reflected EndpointSlices")
+	}
+
+	err = deleteResources(ctx, a.serviceImportController.localClient.Resource(ServiceGVR), metav1.NamespaceAll, reflectorSelector)
+	if err != nil {
+		return errors.Wrap(err, "error deleting reflected Services")
+	}
+
 	// Delete all local EndpointSlices from the broker.
 	err = deleteResources(ctx, a.endpointSliceController.syncer.GetBrokerClient().Resource(endpointSliceGVR),
 		a.endpointSliceController.syncer.GetBrokerNamespace(),
