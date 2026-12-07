@@ -132,6 +132,42 @@ func testClusterIPServiceInOneCluster() {
 		})
 	})
 
+	When("another ServiceImport with the labels of an exported service is created and deleted in the agent namespace", func() {
+		It("should ignore it and keep the service exported", func(ctx context.Context) {
+			t.cluster1.createService(ctx)
+			t.cluster1.createServiceExport(ctx)
+			t.awaitNonHeadlessServiceExported(ctx, &t.cluster1)
+
+			stray := &mcsv1b1.ServiceImport{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: t.cluster1.service.Name + "-stray",
+					Labels: map[string]string{
+						mcsv1b1.LabelServiceName:       t.cluster1.service.Name,
+						constants.LabelSourceNamespace: t.cluster1.service.Namespace,
+						mcsv1b1.LabelSourceCluster:     t.cluster1.clusterID,
+					},
+				},
+				Spec: mcsv1b1.ServiceImportSpec{
+					Type: mcsv1b1.ClusterSetIP,
+					IPs:  []string{"10.253.1.1"},
+				},
+			}
+
+			By("Creating the other ServiceImport")
+			test.CreateResource(ctx, t.cluster1.localServiceImportClient.Namespace(test.LocalNamespace), stray)
+			t.ensureAggregatedServiceImport(ctx, mcsv1b1.ClusterSetIP, t.cluster1.service.Name, t.cluster1.service.Namespace,
+				&t.cluster1)
+			t.ensureEndpointSlice(ctx, &t.cluster1)
+
+			By("Deleting the other ServiceImport")
+			Expect(t.cluster1.localServiceImportClient.Namespace(test.LocalNamespace).Delete(ctx, stray.Name,
+				metav1.DeleteOptions{})).To(Succeed())
+			t.ensureAggregatedServiceImport(ctx, mcsv1b1.ClusterSetIP, t.cluster1.service.Name, t.cluster1.service.Namespace,
+				&t.cluster1)
+			t.ensureEndpointSlice(ctx, &t.cluster1)
+		})
+	})
+
 	When("the type of an exported Service is updated to an unsupported type", func() {
 		It("should unexport the ServiceImport and update the ServiceExport status appropriately", func(ctx context.Context) {
 			t.cluster1.createService(ctx)

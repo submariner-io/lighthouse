@@ -303,6 +303,18 @@ func (c *ServiceImportController) onLocalServiceImport(obj runtime.Object, _ int
 		return nil, false
 	}
 
+	// Only the ServiceImport the agent maintains for an export is its local ServiceImport. Another object with the
+	// same labels would otherwise replace the exported addresses in turn with it, and its deletion would withdraw the
+	// export.
+	expectedName := serviceName + "-" + serviceImport.Labels[constants.LabelSourceNamespace] + "-" + c.clusterID
+	if serviceImport.Name != expectedName {
+		if op != syncer.Delete {
+			logger.Warningf("Ignoring local ServiceImport %q: the ServiceImport for this export is %q", key, expectedName)
+		}
+
+		return nil, false
+	}
+
 	logger.Infof("Local ServiceImport %q %sd", key, op)
 
 	if op == syncer.Delete {
