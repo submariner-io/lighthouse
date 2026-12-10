@@ -214,6 +214,29 @@ var _ = Describe("Reconciliation", func() {
 		})
 	})
 
+	When("a remote aggregated ServiceImport in the broker datastore contains a stale cluster name and the local "+
+		"ServiceImport is gone from the broker on startup", func() {
+		It("should remove the stale cluster name on reconciliation", func(ctx context.Context) {
+			t.afterEach()
+			t = newTestDiver(ctx)
+
+			// Restore only the aggregated ServiceImport, leaving out our local ServiceImport, so the aggregate still
+			// lists our cluster but nothing else on the broker points at it.
+			for i := range brokerServiceImports.Items {
+				if brokerServiceImports.Items[i].GetAnnotations()[mcsv1b1.LabelServiceName] == "" {
+					continue
+				}
+
+				test.CreateResource(ctx, t.brokerServiceImportClient.Namespace(test.RemoteNamespace),
+					&brokerServiceImports.Items[i])
+			}
+
+			t.cluster1.start(ctx, t, *t.syncerConfig)
+
+			t.awaitNoAggregatedServiceImport(ctx, &t.cluster1)
+		})
+	})
+
 	When("a local EndpointSlice is stale in the broker datastore on startup", func() {
 		It("should delete it from the broker datastore on reconciliation", func(ctx context.Context) {
 			endpointSlices := findEndpointSlices(ctx, t.brokerEndpointSliceClient, t.cluster1.service.Namespace,

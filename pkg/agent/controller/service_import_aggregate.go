@@ -251,6 +251,7 @@ func (c *ServiceImportController) reconcileRemoteAggregatedServiceImports() {
 			si.Labels = map[string]string{
 				mcsv1b1.LabelServiceName:       serviceName,
 				constants.LabelSourceNamespace: si.Annotations[constants.LabelSourceNamespace],
+				mcsv1b1.LabelSourceCluster:     c.clusterID,
 			}
 
 			retList = append(retList, si)
