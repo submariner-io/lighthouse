@@ -20,8 +20,11 @@ package controller_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
+	"sync/atomic"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -34,7 +37,9 @@ import (
 	discovery "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/dynamic/fake"
+	k8stesting "k8s.io/client-go/testing"
 	mcsv1b1 "sigs.k8s.io/mcs-api/pkg/apis/v1beta1"
 )
 
@@ -234,6 +239,41 @@ var _ = Describe("Reconciliation", func() {
 			t.cluster1.start(ctx, t, *t.syncerConfig)
 
 			t.awaitNoAggregatedServiceImport(ctx, &t.cluster1)
+		})
+
+		It("should not ask the broker to delete a ServiceImport with no name", func(ctx context.Context) {
+			t.afterEach()
+			t = newTestDiver(ctx)
+
+			for i := range brokerServiceImports.Items {
+				if brokerServiceImports.Items[i].GetAnnotations()[mcsv1b1.LabelServiceName] == "" {
+					continue
+				}
+
+				test.CreateResource(ctx, t.brokerServiceImportClient.Namespace(test.RemoteNamespace),
+					&brokerServiceImports.Items[i])
+			}
+
+			// Our ServiceImport on the broker has a generated name, so it is deleted by looking it up
+			// from its labels, and with no match that asks for a delete with no name. The fake client
+			// answers one with NotFound, which the syncer takes as success, so stand in the error a
+			// real client returns, which it retries instead.
+			var emptyNameDeletes atomic.Int32
+
+			t.syncerConfig.BrokerClient.(*fake.FakeDynamicClient).PrependReactor("delete", mcsv1b1.ServiceImportPluralName,
+				func(action k8stesting.Action) (bool, runtime.Object, error) {
+					if action.(k8stesting.DeleteAction).GetName() != "" {
+						return false, nil, nil
+					}
+
+					emptyNameDeletes.Add(1)
+
+					return true, nil, errors.New("name is required")
+				})
+
+			t.cluster1.start(ctx, t, *t.syncerConfig)
+
+			Consistently(emptyNameDeletes.Load, 500*time.Millisecond).Should(BeZero())
 		})
 	})
 
