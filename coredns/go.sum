@@ -345,8 +345,8 @@ github.com/stretchr/testify v1.8.0/go.mod h1:yNjHg4UonilssWZ8iaSj1OCr/vHnekPRkoO
 github.com/stretchr/testify v1.8.1/go.mod h1:w2LPCIKwWwSfY2zedu0+kehJoqGctiVI29o6fzry7u4=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/submariner-io/admiral v0.26.0-rc0 h1:rgwZAspSvIPeLkoHLp8hT2rK5j4WPunnaEvT7aF6zU4=
-github.com/submariner-io/admiral v0.26.0-rc0/go.mod h1:YWCOfibtKyhiltbfdAB9FRdt0z9dlBtldvH6R2/ejCs=
+github.com/submariner-io/admiral v0.26.0-rc1 h1:7oFMxCvxuaOluh4N5FJdtgxqftVayScB8nSmbKQP5Co=
+github.com/submariner-io/admiral v0.26.0-rc1/go.mod h1:lyllmAap/clo43K7DQPWPDBdyqP+2zK8CV0f62ZRFV8=
 github.com/tidwall/gjson v1.18.0 h1:FIDeeyB800efLX89e5a8Y0BNH+LOngJyGrIWxG2FKQY=
 github.com/tidwall/gjson v1.18.0/go.mod h1:/wbyibRr2FHMks5tjHJ5F8dMZh3AcwJEMf5vlfC0lxk=
 github.com/tidwall/match v1.1.1 h1:+Ho715JplO36QYgwN9PGYNhgZvoUSc9X2c80KVTi+GA=
